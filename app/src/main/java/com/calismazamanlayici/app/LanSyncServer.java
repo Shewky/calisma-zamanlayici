@@ -170,7 +170,8 @@ public class LanSyncServer {
                         } else if (msg.startsWith("CZ_GRANT_BONUS_BREAK|")) {
                             String[] parts = msg.split("\\|");
                             String targetId = (parts.length >= 2) ? parts[1].trim() : "";
-                            if (targetId.isEmpty() || targetId.equals(myId)) {
+                            String myChildId = StudyDatabaseHelper.getChildDeviceId(service);
+                            if (targetId.isEmpty() || targetId.equals(myChildId)) {
                                 handleGrantBonusTenMinBreak();
                             }
                         } else if (msg.startsWith("CZ_BREAK_PHONE_APPROVED|")) {
@@ -371,7 +372,8 @@ public class LanSyncServer {
                 }
             } else if (path.startsWith("/grant_bonus_break")) {
                 handleGrantBonusTenMinBreak();
-                sendHttpJson(out, "{\"status\":\"ok\"}");
+                responseJson = new JSONObject();
+                responseJson.put("ok", true);
             } else if (path.startsWith("/approve_break_phone")) {
                 String appParam = parsedUri.getQueryParameter("approved");
                 boolean approved = (appParam == null) || "1".equals(appParam) || "true".equalsIgnoreCase(appParam);
