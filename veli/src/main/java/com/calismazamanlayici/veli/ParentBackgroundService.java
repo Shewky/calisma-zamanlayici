@@ -1042,9 +1042,13 @@ public class ParentBackgroundService extends Service implements TextToSpeech.OnI
             @Override
             public void run() {
                 String targetIp = childIp;
-                if (targetIp == null || targetIp.isEmpty()) {
-                    VeliStorage.ChildItem item = VeliStorage.findChildById(context, childId);
-                    if (item != null) targetIp = item.ipAddress;
+                if ((targetIp == null || targetIp.isEmpty()) && childId != null) {
+                    for (VeliStorage.PairedChild c : VeliStorage.getPairedChildren(context)) {
+                        if (c.childId.equalsIgnoreCase(childId) && c.ipAddress != null && !c.ipAddress.isEmpty()) {
+                            targetIp = c.ipAddress;
+                            break;
+                        }
+                    }
                 }
                 String udpCmd = "CZ_GRANT_BONUS_BREAK|" + childId;
                 try {
