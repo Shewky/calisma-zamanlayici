@@ -542,22 +542,34 @@ public class VeliGameMusicSynthesizer {
         return playRawSoundByResId(resId);
     }
 
-    private boolean playRandomRawScreamIfPresent() {
+    private int lastRawCrashIdx = -1;
+    private int lastRawNitroIdx = -1;
+
+    private boolean playRandomRawSeriesIfPresent(String baseName, int modeSlot) {
         if (appContext == null || muted) return false;
         java.util.List<Integer> found = new java.util.ArrayList<>();
         String pkg = appContext.getPackageName();
+        int singleId = appContext.getResources().getIdentifier(baseName, "raw", pkg);
+        if (singleId != 0) found.add(singleId);
         for (int i = 1; i <= 10; i++) {
-            int id = appContext.getResources().getIdentifier("scream_" + i, "raw", pkg);
+            int id = appContext.getResources().getIdentifier(baseName + "_" + i, "raw", pkg);
             if (id != 0) found.add(id);
         }
         if (found.isEmpty()) return false;
         Random r = new Random();
         int pick = r.nextInt(found.size());
-        if (found.size() > 1 && pick == lastRawScreamIdx) {
+        int prev = (modeSlot == 0) ? lastRawScreamIdx : (modeSlot == 1 ? lastRawCrashIdx : lastRawNitroIdx);
+        if (found.size() > 1 && pick == prev) {
             pick = (pick + 1) % found.size();
         }
-        lastRawScreamIdx = pick;
+        if (modeSlot == 0) lastRawScreamIdx = pick;
+        else if (modeSlot == 1) lastRawCrashIdx = pick;
+        else lastRawNitroIdx = pick;
         return playRawSoundByResId(found.get(pick));
+    }
+
+    private boolean playRandomRawScreamIfPresent() {
+        return playRandomRawSeriesIfPresent("scream", 0);
     }
 
     private int lastScreamVariant = -1;
@@ -691,7 +703,7 @@ public class VeliGameMusicSynthesizer {
 
     public void playCrashEffect() {
         if (muted) return;
-        if (playRawSoundByName("car_crash")) return;
+        if (playRandomRawSeriesIfPresent("car_crash", 1)) return;
         new Thread(new Runnable() {
             @Override
             public void run() {
@@ -743,7 +755,7 @@ public class VeliGameMusicSynthesizer {
 
     public void playNitroBoostEffect() {
         if (muted) return;
-        if (playRawSoundByName("nitro_boost")) return;
+        if (playRandomRawSeriesIfPresent("nitro_boost", 2)) return;
         new Thread(new Runnable() {
             @Override
             public void run() {
