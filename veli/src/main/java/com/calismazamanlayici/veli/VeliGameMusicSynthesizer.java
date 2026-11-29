@@ -502,102 +502,185 @@ public class VeliGameMusicSynthesizer {
         }).start();
     }
 
+    private android.content.Context appContext;
+    private int lastRawScreamIdx = -1;
+
+    public void attachContext(android.content.Context context) {
+        if (context != null) {
+            this.appContext = context.getApplicationContext();
+        }
+    }
+
+    private boolean playRawSoundByResId(int resId) {
+        if (appContext == null || resId == 0 || muted) return false;
+        try {
+            final android.media.MediaPlayer mp = android.media.MediaPlayer.create(appContext, resId);
+            if (mp == null) return false;
+            mp.setOnCompletionListener(new android.media.MediaPlayer.OnCompletionListener() {
+                @Override
+                public void onCompletion(android.media.MediaPlayer player) {
+                    try { player.release(); } catch (Exception ignored) {}
+                }
+            });
+            mp.setOnErrorListener(new android.media.MediaPlayer.OnErrorListener() {
+                @Override
+                public boolean onError(android.media.MediaPlayer player, int what, int extra) {
+                    try { player.release(); } catch (Exception ignored) {}
+                    return true;
+                }
+            });
+            mp.start();
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private boolean playRawSoundByName(String rawName) {
+        if (appContext == null || rawName == null || rawName.isEmpty()) return false;
+        int resId = appContext.getResources().getIdentifier(rawName, "raw", appContext.getPackageName());
+        return playRawSoundByResId(resId);
+    }
+
+    private boolean playRandomRawScreamIfPresent() {
+        if (appContext == null || muted) return false;
+        java.util.List<Integer> found = new java.util.ArrayList<>();
+        String pkg = appContext.getPackageName();
+        for (int i = 1; i <= 10; i++) {
+            int id = appContext.getResources().getIdentifier("scream_" + i, "raw", pkg);
+            if (id != 0) found.add(id);
+        }
+        if (found.isEmpty()) return false;
+        Random r = new Random();
+        int pick = r.nextInt(found.size());
+        if (found.size() > 1 && pick == lastRawScreamIdx) {
+            pick = (pick + 1) % found.size();
+        }
+        lastRawScreamIdx = pick;
+        return playRawSoundByResId(found.get(pick));
+    }
+
     private int lastScreamVariant = -1;
 
     public void playRandomHumanScreamEffect() {
         if (muted) return;
+        if (playRandomRawScreamIfPresent()) return;
         final Random rng = new Random();
-        int variant = rng.nextInt(6);
-        if (variant == lastScreamVariant) {
-            variant = (variant + 1) % 6;
+        int scenario = rng.nextInt(8);
+        if (scenario == lastScreamVariant) {
+            scenario = (scenario + 1) % 8;
         }
-        lastScreamVariant = variant;
-        final int v = variant;
+        lastScreamVariant = scenario;
+        final int sc = scenario;
 
         new Thread(new Runnable() {
             @Override
             public void run() {
                 try {
-                    Thread.sleep(70L);
-                    // 6 farklı vokal formant profili: (F1, F2, F3, startHz, peakHz, endHz, durationMs)
-                    double[][] profiles = new double[][]{
-                            {760, 1260, 2600, 520, 620, 260, 480}, // Yüksekten düşen panik "Aaaah!"
-                            {480, 900, 2380, 340, 390, 165, 520},  // Kalın erkek bağırışı "Ooooh!"
-                            {540, 1860, 2560, 460, 560, 220, 430}, // Keskin çığlık "Eeeey!"
-                            {710, 1420, 2520, 360, 640, 270, 540}, // Yükselip düşen "Yaaah!"
-                            {370, 790, 2260, 300, 330, 145, 500},  // Şaşkın homurtu "Uuuuh!"
-                            {690, 1980, 2760, 610, 710, 380, 390}  // Kısa ince çığlık "Aiiiy!"
+                    int totalDurMs = 900 + rng.nextInt(220);
+                    int totalSamples = (SAMPLE_RATE * totalDurMs) / 1000;
+                    double[] mixBuf = new double[totalSamples];
+
+                    // Her çarpışmada 2 veya 3 farklı kişi (çocuk & yetişkin karışık) üst üste bağırır
+                    int voiceCount = 2 + (sc % 2);
+                    // Profil: {startHz, peakHz, endHz, F1a, F2a, F1b, F2b, durMs, roughness}
+                    double[][] voiceBank = new double[][]{
+                            {620, 860, 420, 1050, 2350, 820, 1650, 440, 0.28}, // 0: Çocuk tiz çığlık
+                            {740, 920, 510, 460, 2850, 980, 1900, 360, 0.24},  // 1: Çocuk panik bağırışı
+                            {390, 580, 250, 860, 1520, 740, 1280, 500, 0.34},  // 2: Yetişkin kadın çığlığı
+                            {440, 610, 290, 620, 2150, 820, 1480, 430, 0.30},  // 3: Yetişkin kadın panik
+                            {175, 245, 115, 520, 960, 680, 1120, 540, 0.44},   // 4: Yetişkin erkek kalın bağırış
+                            {195, 285, 130, 730, 1220, 610, 1050, 490, 0.48},  // 5: Yetişkin erkek sert bağırış
+                            {560, 790, 390, 620, 1250, 1020, 2100, 410, 0.26}, // 6: Çocuk heyecanlı bağırış
+                            {160, 230, 125, 480, 900, 700, 1180, 390, 0.42}    // 7: Yetişkin erkek şaşkınlık
                     };
-                    double[] p = profiles[v];
-                    double jitterScale = 0.92 + rng.nextDouble() * 0.16;
-                    double f1 = p[0] * (0.95 + rng.nextDouble() * 0.10);
-                    double f2 = p[1] * (0.95 + rng.nextDouble() * 0.10);
-                    double f3 = p[2];
-                    double startHz = p[3] * jitterScale;
-                    double peakHz = p[4] * jitterScale;
-                    double endHz = p[5] * jitterScale;
-                    int durMs = (int) (p[6] * (0.92 + rng.nextDouble() * 0.18));
 
-                    int samples = (SAMPLE_RATE * durMs) / 1000;
-                    short[] buf = new short[samples];
-
-                    // 3 paralel biquad rezonans filtresi (F1, F2, F3)
-                    double[][] bq = new double[3][4]; // x1, x2, y1, y2
-                    double[] freqs = new double[]{f1, f2, f3};
-                    double[] bws = new double[]{95.0, 130.0, 180.0};
-                    double[] gains = new double[]{1.0, 0.55, 0.25};
-
-                    double glottalPhase = 0.0;
-                    double vibPhase = 0.0;
-
-                    for (int i = 0; i < samples; i++) {
-                        double t = (double) i / samples;
-                        double pitchHz;
-                        if (t < 0.22) {
-                            double k = t / 0.22;
-                            pitchHz = startHz + (peakHz - startHz) * k;
-                        } else {
-                            double k = (t - 0.22) / 0.78;
-                            pitchHz = peakHz + (endHz - peakHz) * Math.pow(k, 0.85);
+                    for (int vi = 0; vi < voiceCount; vi++) {
+                        int bankIdx = (sc * 3 + vi * 3 + rng.nextInt(2)) % voiceBank.length;
+                        if (vi == 0 && (sc % 3 != 0)) {
+                            int[] kids = new int[]{0, 1, 6};
+                            bankIdx = kids[(sc + rng.nextInt(3)) % kids.length];
+                        } else if (vi == 1) {
+                            int[] adults = new int[]{2, 3, 4, 5, 7};
+                            bankIdx = adults[(sc + rng.nextInt(5)) % adults.length];
                         }
-                        vibPhase += (2.0 * Math.PI * 6.4) / SAMPLE_RATE;
-                        double vibrato = 1.0 + 0.032 * Math.sin(vibPhase);
-                        double jitter = 1.0 + (rng.nextDouble() - 0.5) * 0.025;
-                        glottalPhase += (pitchHz * vibrato * jitter) / SAMPLE_RATE;
-                        if (glottalPhase >= 1.0) glottalPhase -= 1.0;
+                        double[] vp = voiceBank[bankIdx];
+                        int delayMs = 35 + vi * (95 + rng.nextInt(85));
+                        int startSample = Math.min(totalSamples - 1, (SAMPLE_RATE * delayMs) / 1000);
+                        int durSamples = Math.min(totalSamples - startSample,
+                                (SAMPLE_RATE * (int) (vp[7] * (0.88 + rng.nextDouble() * 0.24))) / 1000);
+                        if (durSamples <= 200) continue;
 
-                        // Rosenberg benzeri doğal gırtlak darbesi + hafif nefes gürültüsü
-                        double gp = glottalPhase;
-                        double glottal;
-                        if (gp < 0.45) {
-                            glottal = 0.5 * (1.0 - Math.cos(Math.PI * gp / 0.45));
-                        } else if (gp < 0.65) {
-                            glottal = Math.cos(Math.PI * (gp - 0.45) / 0.40);
-                        } else {
-                            glottal = 0.0;
+                        double pitchScale = 0.90 + rng.nextDouble() * 0.20;
+                        double sHz = vp[0] * pitchScale;
+                        double pHz = vp[1] * pitchScale;
+                        double eHz = vp[2] * pitchScale;
+                        double rough = vp[8];
+
+                        double[][] bq = new double[3][4];
+                        double phase = 0.0;
+                        double subPhase = 0.0;
+                        double vibPhase = rng.nextDouble() * 6.28;
+                        double voiceGain = (vi == 0) ? 0.85 : (vi == 1 ? 0.72 : 0.58);
+
+                        for (int i = 0; i < durSamples; i++) {
+                            double t = (double) i / durSamples;
+                            double hz;
+                            if (t < 0.18) {
+                                hz = sHz + (pHz - sHz) * (t / 0.18);
+                            } else {
+                                hz = pHz + (eHz - pHz) * Math.pow((t - 0.18) / 0.82, 0.78);
+                            }
+                            vibPhase += (2.0 * Math.PI * (7.2 + vi * 1.4)) / SAMPLE_RATE;
+                            double jitter = 1.0 + (rng.nextDouble() - 0.5) * 0.065;
+                            double instHz = hz * (1.0 + 0.045 * Math.sin(vibPhase)) * jitter;
+                            phase += instHz / SAMPLE_RATE;
+                            if (phase >= 1.0) phase -= 1.0;
+                            subPhase += (instHz * 0.5) / SAMPLE_RATE;
+                            if (subPhase >= 1.0) subPhase -= 1.0;
+
+                            double saw = (2.0 * phase - 1.0);
+                            double pulse = (phase < 0.35) ? Math.sin(Math.PI * phase / 0.35) : -0.35 * Math.sin(Math.PI * (phase - 0.35) / 0.65);
+                            double subHarm = (2.0 * subPhase - 1.0) * rough * 0.55;
+                            double breath = (rng.nextDouble() * 2.0 - 1.0) * (0.28 + rough * 0.35);
+                            double src = (pulse * 0.60 + saw * 0.25 + subHarm + breath);
+
+                            double f1 = vp[3] + (vp[5] - vp[3]) * t;
+                            double f2 = vp[4] + (vp[6] - vp[4]) * t;
+                            double f3 = 2750.0 + vi * 180.0;
+                            double[] freqs = new double[]{f1, f2, f3};
+                            double[] bws = new double[]{115.0, 160.0, 230.0};
+                            double[] gains = new double[]{1.0, 0.62, 0.32};
+
+                            double vSum = 0.0;
+                            for (int fIdx = 0; fIdx < 3; fIdx++) {
+                                double w0 = 2.0 * Math.PI * freqs[fIdx] / SAMPLE_RATE;
+                                double r = Math.exp(-Math.PI * bws[fIdx] / SAMPLE_RATE);
+                                double a1 = -2.0 * r * Math.cos(w0);
+                                double a2 = r * r;
+                                double b0 = (1.0 - r) * gains[fIdx];
+                                double y = b0 * (src - bq[fIdx][1]) - a1 * bq[fIdx][2] - a2 * bq[fIdx][3];
+                                bq[fIdx][1] = bq[fIdx][0];
+                                bq[fIdx][0] = src;
+                                bq[fIdx][3] = bq[fIdx][2];
+                                bq[fIdx][2] = y;
+                                vSum += y;
+                            }
+
+                            double syllableMod = 0.82 + 0.18 * Math.sin(Math.PI * 2.0 * t);
+                            double env = Math.min(1.0, t / 0.05) * Math.min(1.0, (1.0 - t) / 0.22) * syllableMod;
+                            mixBuf[startSample + i] += Math.tanh(vSum * 2.4) * env * voiceGain;
                         }
-                        glottal = (glottal - 0.32) + (rng.nextDouble() * 2.0 - 1.0) * 0.14;
+                    }
 
-                        double vocalSum = 0.0;
-                        for (int fIdx = 0; fIdx < 3; fIdx++) {
-                            double w0 = 2.0 * Math.PI * freqs[fIdx] / SAMPLE_RATE;
-                            double r = Math.exp(-Math.PI * bws[fIdx] / SAMPLE_RATE);
-                            double a1 = -2.0 * r * Math.cos(w0);
-                            double a2 = r * r;
-                            double b0 = (1.0 - r) * gains[fIdx];
-                            double y = b0 * (glottal - bq[fIdx][1]) - a1 * bq[fIdx][2] - a2 * bq[fIdx][3];
-                            bq[fIdx][1] = bq[fIdx][0];
-                            bq[fIdx][0] = glottal;
-                            bq[fIdx][3] = bq[fIdx][2];
-                            bq[fIdx][2] = y;
-                            vocalSum += y;
+                    short[] buf = new short[totalSamples];
+                    int echoDelay = (SAMPLE_RATE * 65) / 1000;
+                    for (int i = 0; i < totalSamples; i++) {
+                        double val = mixBuf[i];
+                        if (i >= echoDelay) {
+                            val += mixBuf[i - echoDelay] * 0.22;
                         }
-
-                        double attack = Math.min(1.0, t / 0.07);
-                        double release = Math.min(1.0, (1.0 - t) / 0.24);
-                        double env = attack * release;
-                        double out = Math.tanh(vocalSum * 2.2) * env;
-                        buf[i] = (short) (out * 13500);
+                        buf[i] = (short) (Math.tanh(val * 0.95) * 14500);
                     }
                     playOneShotPcm(buf);
                 } catch (Exception ignored) {
@@ -608,6 +691,7 @@ public class VeliGameMusicSynthesizer {
 
     public void playCrashEffect() {
         if (muted) return;
+        if (playRawSoundByName("car_crash")) return;
         new Thread(new Runnable() {
             @Override
             public void run() {
@@ -659,20 +743,54 @@ public class VeliGameMusicSynthesizer {
 
     public void playNitroBoostEffect() {
         if (muted) return;
+        if (playRawSoundByName("nitro_boost")) return;
         new Thread(new Runnable() {
             @Override
             public void run() {
                 try {
-                    int samples = (SAMPLE_RATE * 260) / 1000;
+                    // Gerçek Nitrous Oxide (N2O) tüp boşaltma tıslaması ("PSSSSSHHH!") + Turbo ıslığı + Jet kükremesi + Wastegate flutter
+                    int samples = (SAMPLE_RATE * 720) / 1000;
                     short[] buf = new short[samples];
-                    double phase = 0.0;
+                    Random rng = new Random();
+
+                    double bp1 = 0, bp2 = 0;
+                    double lp = 0;
+                    double spoolPhase = 0.0;
+                    double roarPhase = 0.0;
+
                     for (int i = 0; i < samples; i++) {
                         double t = (double) i / samples;
-                        double freq = 220.0 + t * 560.0;
-                        phase += (2.0 * Math.PI * freq) / SAMPLE_RATE;
-                        double env = Math.sin(Math.PI * t) * (1.0 - t * 0.35);
-                        double wave = Math.sin(phase) * 0.65 + Math.sin(phase * 2.0) * 0.35;
-                        buf[i] = (short) (wave * env * 10500);
+                        double white = rng.nextDouble() * 2.0 - 1.0;
+
+                        double hissFreq = 2400.0 + Math.min(1.0, t * 2.2) * 3200.0;
+                        double wH = 2.0 * Math.PI * hissFreq / SAMPLE_RATE;
+                        double rH = 0.88;
+                        double hiss = (1.0 - rH) * white + 2.0 * rH * Math.cos(wH) * bp1 - (rH * rH) * bp2;
+                        bp2 = bp1;
+                        bp1 = hiss;
+                        double hissEnv = (t < 0.03) ? (t / 0.03) : Math.exp(-3.2 * (t - 0.03));
+
+                        double spoolHz = 1050.0 + Math.pow(t, 0.72) * 2450.0;
+                        spoolPhase += (2.0 * Math.PI * spoolHz) / SAMPLE_RATE;
+                        double spoolEnv = Math.sin(Math.PI * Math.min(1.0, t * 1.15)) * 0.42;
+                        double spool = Math.sin(spoolPhase) * spoolEnv;
+
+                        double roarHz = 95.0 + t * 135.0;
+                        roarPhase += (2.0 * Math.PI * roarHz) / SAMPLE_RATE;
+                        lp = lp * 0.86 + white * 0.14;
+                        double roarEnv = (t < 0.10) ? (t / 0.10) : Math.exp(-1.9 * (t - 0.10));
+                        double roar = (Math.sin(roarPhase) * 0.45 + Math.sin(roarPhase * 2.0) * 0.25 + lp * 1.4) * roarEnv;
+
+                        double flutter = 1.0;
+                        if (t > 0.72) {
+                            double ft = (t - 0.72) / 0.28;
+                            flutter = 0.45 + 0.55 * Math.abs(Math.sin(ft * Math.PI * 4.5));
+                        }
+
+                        double click = (t < 0.015) ? (white * (1.0 - t / 0.015) * 0.65) : 0.0;
+
+                        double out = (hiss * hissEnv * 1.65 + spool + roar * 0.75 + click) * flutter;
+                        buf[i] = (short) (Math.tanh(out * 1.1) * 14500);
                     }
                     playOneShotPcm(buf);
                 } catch (Exception ignored) {

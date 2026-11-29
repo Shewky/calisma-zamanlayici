@@ -84,40 +84,77 @@ public class RewardsActivity extends Activity {
 
         layoutBadgesContainer.removeAllViews();
 
+        int grade = StudyDatabaseHelper.getGradeLevel(this);
+
         addBadgeCard(
                 "🌟 İlk Adım Yıldızı",
-                "İlk ödev, test veya kitap okuma çalışmasını başarıyla tamamlama ödülü!",
+                "Haftada ilk ödev, test veya kitap okuma çalışmasını başarıyla tamamlama ödülü!",
                 stats.getTotalSessionsCount() >= 1
         );
-
         addBadgeCard(
                 "🐝 Çalışkan Arı Ödülü",
-                "Haftada en az 3 farklı çalışmayı bitirme ödülü! Aferin " + userName + "!",
+                "Haftada en az 3 çalışmayı bitirme ödülü! Aferin " + userName + "!",
                 stats.getTotalSessionsCount() >= 3
         );
-
+        addBadgeCard(
+                "🔥 Azimli Öğrenci Rozeti",
+                "Haftada en az 7 farklı çalışma oturumu tamamlayarak harika bir tempo yakalama ödülü!",
+                stats.getTotalSessionsCount() >= 7
+        );
+        addBadgeCard(
+                "🚀 Süper Maratoncu",
+                "Haftada 12 ve üzeri çalışma tamamlayarak zirveye çıkma ödülü!",
+                stats.getTotalSessionsCount() >= 12
+        );
         addBadgeCard(
                 "📖 Kitap Kurdu Madalyası",
-                "Kitap Oku özelliğiyle kitap okuma alışkanlığını sürdürme ödülü!",
+                "Haftada en az 1 kitap okuma oturumu tamamlayarak okuma alışkanlığını sürdürme ödülü!",
                 stats.totalBookCount >= 1
         );
-
         addBadgeCard(
-                "📚 4. Sınıf Ödev Kahramanı",
+                "📚 Kütüphane Kaşifi",
+                "Haftada en az 3 kitap okuma oturumu veya toplam 60 dakika kitap okuma ödülü!",
+                stats.totalBookCount >= 3 || stats.totalBookSeconds >= 60 * 60
+        );
+        addBadgeCard(
+                "✏️ " + grade + ". Sınıf Ödev Kahramanı",
                 "Haftalık toplam 40 dakika ve üzeri ödev çalışma ödülü!",
                 stats.totalHomeworkSeconds >= 40 * 60
         );
-
+        addBadgeCard(
+                "🏅 Altın Defter Ödülü",
+                "Haftalık toplam 120 dakika (2 saat) ve üzeri ödev tamamlayarak disiplin gösterme ödülü!",
+                stats.totalHomeworkSeconds >= 120 * 60
+        );
         addBadgeCard(
                 "🎯 Süper Test Ustası",
-                "Haftada en az 2 dersin test çözümünü başarıyla tamamlama ödülü!",
+                "Haftada en az 2 test çözümünü başarıyla tamamlama ödülü!",
                 stats.totalTestCount >= 2
         );
-
         addBadgeCard(
-                "👑 Haftanın Şampiyon Öğrencisi",
-                "Haftada en az 4 farklı derste çalışma yapıp başarıya ulaşma kupası! 'Aferin nice başarılı günlere!'",
-                stats.distinctSubjectsCount >= 4 || stats.getTotalSeconds() >= 120 * 60
+                "🧠 Soru Avcısı Kupası",
+                "Haftada en az 5 test çözümü tamamlayarak sınavlara güçlü hazırlanma kupası!",
+                stats.totalTestCount >= 5
+        );
+        addBadgeCard(
+                "📅 İstikrar Yıldızı (3 Gün)",
+                "Son 7 günde en az 3 farklı günde düzenli çalışma yapma ödülü!",
+                stats.activeDaysCount >= 3
+        );
+        addBadgeCard(
+                "💎 Düzenli Şampiyon (5+ Gün)",
+                "Son 7 günde en az 5 farklı günde çalışma yaparak süper alışkanlık kazanma ödülü!",
+                stats.activeDaysCount >= 5
+        );
+        addBadgeCard(
+                "🌈 Çok Yönlü Bilgin",
+                "Haftada en az 4 farklı dersten çalışma yaparak tüm derslerde denge kurma ödülü!",
+                stats.distinctSubjectsCount >= 4
+        );
+        addBadgeCard(
+                "👑 Haftanın Büyük Şampiyonu",
+                "Haftalık toplam 3 saat (180 dk) ve üzeri çalışma yaparak büyük şampiyonluk kupasını kazanma!",
+                stats.getTotalSeconds() >= 180 * 60
         );
     }
 

@@ -389,6 +389,7 @@ public class EntertainmentActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        musicSynth.attachContext(this);
         setContentView(R.layout.activity_entertainment);
 
         dbHelper = new StudyDatabaseHelper(this);

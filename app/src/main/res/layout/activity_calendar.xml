@@ -46,10 +46,12 @@
             android:padding="8dp"
             android:layout_marginBottom="14dp">
 
-            <CalendarView
-                android:id="@+id/calendarViewStudy"
+            <LinearLayout
+                android:id="@+id/layoutCustomCalendarContainer"
                 android:layout_width="match_parent"
-                android:layout_height="310dp" />
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="4dp" />
         </LinearLayout>
 
         <!-- Seçilen Günün Kayıtları -->

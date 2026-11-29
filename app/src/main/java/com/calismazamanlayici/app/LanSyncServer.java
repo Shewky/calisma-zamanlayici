@@ -167,6 +167,12 @@ public class LanSyncServer {
                             String pIp = (senderIp != null && !senderIp.isEmpty())
                                     ? senderIp : (parts.length > 1 ? parts[1] : "");
                             triggerParentAcceptedCall(pIp);
+                        } else if (msg.startsWith("CZ_GRANT_BONUS_BREAK|")) {
+                            String[] parts = msg.split("\\|");
+                            String targetId = (parts.length >= 2) ? parts[1].trim() : "";
+                            if (targetId.isEmpty() || targetId.equals(myId)) {
+                                handleGrantBonusTenMinBreak();
+                            }
                         } else if (msg.startsWith("CZ_BREAK_PHONE_APPROVED|")) {
                             handleBreakPhonePermissionResponse(true);
                         } else if (msg.startsWith("CZ_BREAK_PHONE_DENIED|")) {
@@ -363,6 +369,9 @@ public class LanSyncServer {
                 } else {
                     responseJson = new JSONObject();
                 }
+            } else if (path.startsWith("/grant_bonus_break")) {
+                handleGrantBonusTenMinBreak();
+                sendHttpJson(out, "{\"status\":\"ok\"}");
             } else if (path.startsWith("/approve_break_phone")) {
                 String appParam = parsedUri.getQueryParameter("approved");
                 boolean approved = (appParam == null) || "1".equals(appParam) || "true".equalsIgnoreCase(appParam);
@@ -541,12 +550,20 @@ public class LanSyncServer {
         obj.put("weeklyStats", weekly);
 
         JSONArray badges = new JSONArray();
-        badges.put(makeBadge("🌟 İlk Adım Yıldızı", stats.getTotalSessionsCount() >= 1));
-        badges.put(makeBadge("🐝 Çalışkan Arı Ödülü", stats.getTotalSessionsCount() >= 3));
-        badges.put(makeBadge("📖 Kitap Kurdu Madalyası", stats.totalBookCount >= 1));
-        badges.put(makeBadge("📚 Ödev Kahramanı (40+ dk)", stats.totalHomeworkSeconds >= 40 * 60));
-        badges.put(makeBadge("🎯 Süper Test Ustası", stats.totalTestCount >= 2));
-        badges.put(makeBadge("👑 Haftanın Şampiyon Öğrencisi", stats.distinctSubjectsCount >= 4 || stats.getTotalSeconds() >= 120 * 60));
+        badges.put(makeBadge("🌟 İlk Adım Yıldızı (1+ Çalışma)", stats.getTotalSessionsCount() >= 1));
+        badges.put(makeBadge("🐝 Çalışkan Arı Ödülü (3+ Çalışma)", stats.getTotalSessionsCount() >= 3));
+        badges.put(makeBadge("🔥 Azimli Öğrenci Rozeti (7+ Çalışma)", stats.getTotalSessionsCount() >= 7));
+        badges.put(makeBadge("🚀 Süper Maratoncu (12+ Çalışma)", stats.getTotalSessionsCount() >= 12));
+        badges.put(makeBadge("📖 Kitap Kurdu Madalyası (1+ Kitap)", stats.totalBookCount >= 1));
+        badges.put(makeBadge("📚 Kütüphane Kaşifi (3+ Kitap / 60+ dk)", stats.totalBookCount >= 3 || stats.totalBookSeconds >= 60 * 60));
+        badges.put(makeBadge("✏️ Ödev Kahramanı (40+ dk Ödev)", stats.totalHomeworkSeconds >= 40 * 60));
+        badges.put(makeBadge("🏅 Altın Defter Ödülü (120+ dk Ödev)", stats.totalHomeworkSeconds >= 120 * 60));
+        badges.put(makeBadge("🎯 Süper Test Ustası (2+ Test)", stats.totalTestCount >= 2));
+        badges.put(makeBadge("🧠 Soru Avcısı Kupası (5+ Test)", stats.totalTestCount >= 5));
+        badges.put(makeBadge("📅 İstikrar Yıldızı (3+ Farklı Gün)", stats.activeDaysCount >= 3));
+        badges.put(makeBadge("💎 Düzenli Şampiyon (5+ Farklı Gün)", stats.activeDaysCount >= 5));
+        badges.put(makeBadge("🌈 Çok Yönlü Bilgin (4+ Farklı Ders)", stats.distinctSubjectsCount >= 4));
+        badges.put(makeBadge("👑 Haftanın Büyük Şampiyonu (3+ Saat)", stats.getTotalSeconds() >= 180 * 60));
         obj.put("badges", badges);
 
         List<StudyDatabaseHelper.SessionRecord> recent = db.getRecentSessions(500);
@@ -569,6 +586,15 @@ public class LanSyncServer {
         b.put("title", title);
         b.put("unlocked", unlocked);
         return b;
+    }
+
+    private void handleGrantBonusTenMinBreak() {
+        mainHandler.post(new Runnable() {
+            @Override
+            public void run() {
+                service.grantParentBonusBreak10Min();
+            }
+        });
     }
 
     private void handleBreakPhonePermissionResponse(final boolean approved) {

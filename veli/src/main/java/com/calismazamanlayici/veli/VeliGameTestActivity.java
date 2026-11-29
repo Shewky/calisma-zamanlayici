@@ -377,6 +377,7 @@ public class VeliGameTestActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        musicSynth.attachContext(this);
         setContentView(R.layout.activity_veli_game_test);
 
         totalEntElapsedSeconds = 0;

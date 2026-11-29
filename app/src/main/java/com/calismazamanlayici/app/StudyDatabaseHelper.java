@@ -53,6 +53,7 @@ public class StudyDatabaseHelper extends SQLiteOpenHelper {
     private static final String KEY_ENT_DATE = "entertainment_track_date";
     private static final String KEY_CONSUMED_STUDY_FOR_ENT = "consumed_study_seconds_for_ent";
     private static final String KEY_CURRENT_ENT_SPENT = "current_ent_spent_seconds";
+    private static final String KEY_PARENT_BONUS_ENT_UNLOCKED = "parent_bonus_ent_unlocked";
 
     public static final int FULL_STUDY_CYCLE_SECONDS = 40 * 60; // 40 Dakika
     public static final int FULL_BREAK_CYCLE_SECONDS = 10 * 60; // 10 Dakika
@@ -473,9 +474,23 @@ public class StudyDatabaseHelper extends SQLiteOpenHelper {
      * Günlük kullanılabilir çalışma süresi en az 40 dakika (2400 sn) olmalıdır.
      */
     public boolean isEntertainmentUnlocked(Context context) {
+        ensureEntDateCurrent(context);
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        if (prefs.getBoolean(KEY_PARENT_BONUS_ENT_UNLOCKED, false)) {
+            return true;
+        }
         int todayStudy = getTodayStudySecondsExcludingGames();
         int consumed = getConsumedStudyForEntSeconds(context);
         return (todayStudy - consumed) >= FULL_STUDY_CYCLE_SECONDS;
+    }
+
+    public void grantParentBonusBreak10Min(Context context) {
+        ensureEntDateCurrent(context);
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        prefs.edit()
+                .putBoolean(KEY_PARENT_BONUS_ENT_UNLOCKED, true)
+                .putInt(KEY_CURRENT_ENT_SPENT, 0)
+                .apply();
     }
 
     public int getRemainingStudySecondsToUnlockEntertainment(Context context) {
@@ -497,7 +512,25 @@ public class StudyDatabaseHelper extends SQLiteOpenHelper {
         prefs.edit()
                 .putInt(KEY_CONSUMED_STUDY_FOR_ENT, todayStudy)
                 .putInt(KEY_CURRENT_ENT_SPENT, 0)
+                .putBoolean(KEY_PARENT_BONUS_ENT_UNLOCKED, false)
                 .apply();
+    }
+
+    public Set<String> getStudiedDatesSet() {
+        Set<String> dates = new HashSet<>();
+        SQLiteDatabase db = getReadableDatabase();
+        Cursor cursor = db.rawQuery(
+                "SELECT DISTINCT " + COL_DATE + " FROM " + TABLE_SESSIONS + " WHERE " + COL_MODE + " != ?",
+                new String[]{MODE_GAME}
+        );
+        if (cursor != null) {
+            while (cursor.moveToNext()) {
+                String d = cursor.getString(0);
+                if (d != null && !d.isEmpty()) dates.add(d);
+            }
+            cursor.close();
+        }
+        return dates;
     }
 
     public WeeklyStats getWeeklyStats() {

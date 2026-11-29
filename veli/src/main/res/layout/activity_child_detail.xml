@@ -101,6 +101,18 @@
                 android:textColor="#FFFFFF"
                 android:textSize="14sp"
                 android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btnAddTenMinBreakToChild"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/btn_veli_orange"
+                android:text="☕ 10 Dakikalık Mola Süresi Ekle"
+                android:textAllCaps="false"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp"
+                android:textStyle="bold" />
         </LinearLayout>
 
         <!-- Uzaktan Tebrik / Övgü Gönderme ve Özelleştirilmiş Övgü Kartı -->
@@ -216,11 +228,12 @@
                 android:textColor="@color/veli_text_muted"
                 android:textSize="12sp" />
 
-            <CalendarView
-                android:id="@+id/calendarViewVeliChild"
+            <LinearLayout
+                android:id="@+id/layoutVeliCustomCalendarContainer"
                 android:layout_width="match_parent"
-                android:layout_height="305dp"
-                android:layout_marginTop="6dp" />
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:orientation="vertical" />
 
             <TextView
                 android:id="@+id/tvVeliSelectedDateTitle"

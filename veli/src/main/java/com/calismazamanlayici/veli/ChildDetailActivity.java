@@ -8,7 +8,12 @@ import android.os.Looper;
 import android.app.AlertDialog;
 import android.widget.Button;
 import android.widget.CheckBox;
-import android.widget.CalendarView;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
+import java.util.Calendar;
+import java.util.HashSet;
+import java.util.Set;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -55,10 +60,19 @@ public class ChildDetailActivity extends Activity {
     private Button btnSendCustomPraise;
     private CheckBox cbAllowOtherPhoneFeatures;
     private Button btnGrantOneTimeBreakPermissionNow;
+    private Button btnAddTenMinBreakToChild;
     private boolean updatingCheckboxFromReport = false;
     private static ChildDetailActivity activeInstance = null;
 
-    private CalendarView calendarViewVeliChild;
+    private static final String[] TR_MONTHS = new String[]{
+            "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran",
+            "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"
+    };
+    private static final String[] TR_WEEKDAYS = new String[]{"Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"};
+    private LinearLayout layoutVeliCustomCalendarContainer;
+    private final Calendar displayedMonth = Calendar.getInstance();
+    private final Set<String> studiedDatesCache = new HashSet<>();
+    private String todayDateStr = "";
     private TextView tvVeliSelectedDateTitle;
     private TextView tvVeliSelectedDateSummary;
     private LinearLayout layoutDetailCalendarRecords;
@@ -95,7 +109,8 @@ public class ChildDetailActivity extends Activity {
             if (cip != null) childIp = cip;
         }
 
-        selectedCalendarDate = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+        todayDateStr = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+        selectedCalendarDate = todayDateStr;
 
         scrollRootChildDetail = findViewById(R.id.scrollRootChildDetail);
         layoutDetailHeaderCard = findViewById(R.id.layoutDetailHeaderCard);
@@ -110,8 +125,9 @@ public class ChildDetailActivity extends Activity {
         btnSendCustomPraise = findViewById(R.id.btnSendCustomPraise);
         cbAllowOtherPhoneFeatures = findViewById(R.id.cbAllowOtherPhoneFeatures);
         btnGrantOneTimeBreakPermissionNow = findViewById(R.id.btnGrantOneTimeBreakPermissionNow);
+        btnAddTenMinBreakToChild = findViewById(R.id.btnAddTenMinBreakToChild);
 
-        calendarViewVeliChild = findViewById(R.id.calendarViewVeliChild);
+        layoutVeliCustomCalendarContainer = findViewById(R.id.layoutVeliCustomCalendarContainer);
         tvVeliSelectedDateTitle = findViewById(R.id.tvVeliSelectedDateTitle);
         tvVeliSelectedDateSummary = findViewById(R.id.tvVeliSelectedDateSummary);
         layoutDetailCalendarRecords = findViewById(R.id.layoutDetailCalendarRecords);
@@ -138,6 +154,12 @@ public class ChildDetailActivity extends Activity {
                 ParentBackgroundService.sendBreakPhoneDecisionToChild(ChildDetailActivity.this, childId, childIp, true);
             });
         }
+        if (btnAddTenMinBreakToChild != null) {
+            btnAddTenMinBreakToChild.setBackground(VeliThemeHelper.createButtonDrawable(this, p.secondary));
+            btnAddTenMinBreakToChild.setOnClickListener(v -> {
+                ParentBackgroundService.sendBonusTenMinBreakToChild(ChildDetailActivity.this, childId, childIp);
+            });
+        }
         if (cbAllowOtherPhoneFeatures != null) {
             cbAllowOtherPhoneFeatures.setChecked(VeliStorage.isChildAllowedOtherPhoneFeatures(this, childId));
             cbAllowOtherPhoneFeatures.setOnCheckedChangeListener((buttonView, isChecked) -> {
@@ -155,11 +177,7 @@ public class ChildDetailActivity extends Activity {
 
         refreshRoleBasedPraiseLabels();
 
-        // Takvimden gün seçildiğinde o günün kayıtlarını göster
-        calendarViewVeliChild.setOnDateChangeListener((view, year, month, dayOfMonth) -> {
-            selectedCalendarDate = String.format(Locale.US, "%04d-%02d-%02d", year, month + 1, dayOfMonth);
-            renderSelectedCalendarDate();
-        });
+        renderVeliMonthGrid();
 
         // Ağdan çıkılmış (offline) olunsa bile hafızaya kaydedilmiş son raporu anında ekrana getir!
         JSONObject cached = VeliStorage.getCachedChildReport(this, childId);
@@ -513,7 +531,162 @@ public class ChildDetailActivity extends Activity {
             }
         }
 
+        studiedDatesCache.clear();
+        JSONArray calSyncArr = report.optJSONArray("calendarRecords");
+        if (calSyncArr != null) {
+            for (int i = 0; i < calSyncArr.length(); i++) {
+                JSONObject it = calSyncArr.optJSONObject(i);
+                if (it == null) continue;
+                String mode = it.optString("mode", "");
+                String dt = it.optString("date", "");
+                if (!dt.isEmpty() && !"Oyun".equalsIgnoreCase(mode)) {
+                    studiedDatesCache.add(dt);
+                }
+            }
+        }
+        renderVeliMonthGrid();
         renderSelectedCalendarDate();
+    }
+
+    private void renderVeliMonthGrid() {
+        if (layoutVeliCustomCalendarContainer == null) return;
+        layoutVeliCustomCalendarContainer.removeAllViews();
+        float dp = getResources().getDisplayMetrics().density;
+
+        int year = displayedMonth.get(Calendar.YEAR);
+        int month = displayedMonth.get(Calendar.MONTH);
+
+        LinearLayout navRow = new LinearLayout(this);
+        navRow.setOrientation(LinearLayout.HORIZONTAL);
+        navRow.setGravity(Gravity.CENTER_VERTICAL);
+        navRow.setPadding(0, (int) (4 * dp), 0, (int) (8 * dp));
+
+        Button btnPrev = new Button(this);
+        btnPrev.setText("◀️");
+        btnPrev.setTextSize(15f);
+        btnPrev.setAllCaps(false);
+        LinearLayout.LayoutParams navBtnLp = new LinearLayout.LayoutParams((int) (48 * dp), (int) (40 * dp));
+        btnPrev.setLayoutParams(navBtnLp);
+        btnPrev.setOnClickListener(v -> {
+            displayedMonth.add(Calendar.MONTH, -1);
+            renderVeliMonthGrid();
+        });
+
+        TextView tvMonthTitle = new TextView(this);
+        tvMonthTitle.setText(TR_MONTHS[month] + " " + year);
+        tvMonthTitle.setTextSize(16.5f);
+        tvMonthTitle.setTypeface(null, Typeface.BOLD);
+        tvMonthTitle.setTextColor(0xFF0F172A);
+        tvMonthTitle.setGravity(Gravity.CENTER);
+        tvMonthTitle.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        Button btnNext = new Button(this);
+        btnNext.setText("▶️");
+        btnNext.setTextSize(15f);
+        btnNext.setAllCaps(false);
+        btnNext.setLayoutParams(navBtnLp);
+        btnNext.setOnClickListener(v -> {
+            displayedMonth.add(Calendar.MONTH, 1);
+            renderVeliMonthGrid();
+        });
+
+        navRow.addView(btnPrev);
+        navRow.addView(tvMonthTitle);
+        navRow.addView(btnNext);
+        layoutVeliCustomCalendarContainer.addView(navRow);
+
+        TextView tvLegend = new TextView(this);
+        tvLegend.setText("🟢 Çalışma Yapılan Gün   •   ⚪ Çalışma Olmayan Gün   •   🔵 Seçili");
+        tvLegend.setTextSize(11.5f);
+        tvLegend.setTextColor(0xFF475569);
+        tvLegend.setGravity(Gravity.CENTER);
+        tvLegend.setPadding(0, 0, 0, (int) (8 * dp));
+        layoutVeliCustomCalendarContainer.addView(tvLegend);
+
+        LinearLayout weekRow = new LinearLayout(this);
+        weekRow.setOrientation(LinearLayout.HORIZONTAL);
+        for (String wd : TR_WEEKDAYS) {
+            TextView tvWd = new TextView(this);
+            tvWd.setText(wd);
+            tvWd.setTextSize(12f);
+            tvWd.setTypeface(null, Typeface.BOLD);
+            tvWd.setTextColor(0xFF64748B);
+            tvWd.setGravity(Gravity.CENTER);
+            tvWd.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            weekRow.addView(tvWd);
+        }
+        layoutVeliCustomCalendarContainer.addView(weekRow);
+
+        Calendar firstDay = (Calendar) displayedMonth.clone();
+        firstDay.set(Calendar.DAY_OF_MONTH, 1);
+        int dow = firstDay.get(Calendar.DAY_OF_WEEK);
+        int leadingBlanks = (dow == Calendar.SUNDAY) ? 6 : (dow - Calendar.MONDAY);
+        int daysInMonth = firstDay.getActualMaximum(Calendar.DAY_OF_MONTH);
+
+        int dayNum = 1;
+        for (int row = 0; row < 6 && dayNum <= daysInMonth; row++) {
+            LinearLayout dayRow = new LinearLayout(this);
+            dayRow.setOrientation(LinearLayout.HORIZONTAL);
+            dayRow.setPadding(0, (int) (3 * dp), 0, (int) (3 * dp));
+
+            for (int col = 0; col < 7; col++) {
+                int cellIdx = row * 7 + col;
+                LinearLayout.LayoutParams cellLp = new LinearLayout.LayoutParams(0, (int) (44 * dp), 1f);
+                cellLp.setMargins((int) (2 * dp), (int) (2 * dp), (int) (2 * dp), (int) (2 * dp));
+
+                if (cellIdx < leadingBlanks || dayNum > daysInMonth) {
+                    TextView blank = new TextView(this);
+                    blank.setLayoutParams(cellLp);
+                    dayRow.addView(blank);
+                } else {
+                    final int d = dayNum;
+                    final String dateKey = String.format(Locale.US, "%04d-%02d-%02d", year, month + 1, d);
+                    boolean hasStudy = studiedDatesCache.contains(dateKey);
+                    boolean isSelected = dateKey.equals(selectedCalendarDate);
+                    boolean isFuture = dateKey.compareTo(todayDateStr) > 0;
+
+                    TextView cell = new TextView(this);
+                    cell.setLayoutParams(cellLp);
+                    cell.setGravity(Gravity.CENTER);
+                    cell.setTextSize(12f);
+                    cell.setLineSpacing(0f, 0.92f);
+
+                    GradientDrawable bg = new GradientDrawable();
+                    bg.setCornerRadius(10f * dp);
+
+                    if (hasStudy) {
+                        cell.setText(d + "\n✓");
+                        cell.setTypeface(null, Typeface.BOLD);
+                        cell.setTextColor(0xFF14532D);
+                        bg.setColor(0xFFDCFCE7);
+                        bg.setStroke((int) ((isSelected ? 2.5f : 1.2f) * dp), isSelected ? 0xFF2563EB : 0xFF16A34A);
+                    } else if (!isFuture) {
+                        cell.setText(d + "\n—");
+                        cell.setTypeface(null, isSelected ? Typeface.BOLD : Typeface.NORMAL);
+                        cell.setTextColor(0xFF94A3B8);
+                        bg.setColor(0xFFF1F5F9);
+                        bg.setStroke((int) ((isSelected ? 2.5f : 1.0f) * dp), isSelected ? 0xFF2563EB : 0xFFCBD5E1);
+                    } else {
+                        cell.setText(String.valueOf(d));
+                        cell.setTextColor(0xFFCBD5E1);
+                        bg.setColor(0xFFFFFFFF);
+                        if (isSelected) {
+                            bg.setStroke((int) (2.5f * dp), 0xFF2563EB);
+                        }
+                    }
+
+                    cell.setBackground(bg);
+                    cell.setOnClickListener(v -> {
+                        selectedCalendarDate = dateKey;
+                        renderVeliMonthGrid();
+                        renderSelectedCalendarDate();
+                    });
+                    dayRow.addView(cell);
+                    dayNum++;
+                }
+            }
+            layoutVeliCustomCalendarContainer.addView(dayRow);
+        }
     }
 
     /**
@@ -521,7 +694,8 @@ public class ChildDetailActivity extends Activity {
      * (ve çalışma sayılmayan eğlence oyun kayıtlarını) listeler.
      */
     private void renderSelectedCalendarDate() {
-        tvVeliSelectedDateTitle.setText("📌 Seçilen Gün: " + selectedCalendarDate);
+        boolean selHasStudy = studiedDatesCache.contains(selectedCalendarDate);
+        tvVeliSelectedDateTitle.setText("📌 Seçilen Gün: " + selectedCalendarDate + (selHasStudy ? "  (🟢 Çalışma Yapıldı)" : "  (⚪ Çalışma Yok)"));
         layoutDetailCalendarRecords.removeAllViews();
         int pad = (int) (8 * getResources().getDisplayMetrics().density);
 

@@ -107,7 +107,7 @@ public class TimerForegroundService extends Service implements TextToSpeech.OnIn
 
     private long lastTickRealtimeMs = 0L;
 
-    private static final long MAX_BREAK_PAUSE_DURATION_MS = 3 * 60 * 1000L; // 3 dakika duraklatılmış mola sınırı
+    private static final long MAX_BREAK_PAUSE_DURATION_MS = 60L * 60L * 1000L; // 1 saat duraklatılmış mola sınırı
     private final Runnable longPausedBreakWatchdog = new Runnable() {
         @Override
         public void run() {
@@ -496,6 +496,38 @@ public class TimerForegroundService extends Service implements TextToSpeech.OnIn
                 bringTimerActivityToFront();
             }
         }
+    }
+
+    public void grantParentBonusBreak10Min() {
+        handler.removeCallbacks(tickRunnable);
+        handler.removeCallbacks(longPausedBreakWatchdog);
+
+        if (currentPhase == PHASE_STUDY && subjectElapsedSeconds > 0) {
+            StudyDatabaseHelper db = new StudyDatabaseHelper(this);
+            db.insertSession(currentMode, currentSubject, subjectElapsedSeconds);
+            subjectElapsedSeconds = 0;
+        }
+
+        new StudyDatabaseHelper(this).grantParentBonusBreak10Min(this);
+
+        if (currentPhase == PHASE_BREAK) {
+            remainingSeconds = Math.min(20 * 60, remainingSeconds + StudyDatabaseHelper.FULL_BREAK_CYCLE_SECONDS);
+        } else {
+            currentPhase = PHASE_BREAK;
+            remainingSeconds = StudyDatabaseHelper.FULL_BREAK_CYCLE_SECONDS;
+        }
+        isPaused = false;
+        breakWarningAnnounced = false;
+        StudyDatabaseHelper.clearOneTimeBreakPermissions(this);
+
+        wakeScreenBriefly();
+        String msg = "Velin sana 10 dakikalık ödül mola süresi ekledi, iyi dinlenmeler!";
+        announce(msg, true);
+        Toast.makeText(this, "☕ " + msg, Toast.LENGTH_LONG).show();
+        updateForegroundNotification();
+
+        lastTickRealtimeMs = SystemClock.elapsedRealtime();
+        handler.postDelayed(tickRunnable, 1000L);
     }
 
     public void confirmContinueAfterBreak() {

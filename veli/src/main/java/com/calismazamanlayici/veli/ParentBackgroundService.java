@@ -1037,6 +1037,58 @@ public class ParentBackgroundService extends Service implements TextToSpeech.OnI
         }
     }
 
+    public static void sendBonusTenMinBreakToChild(final Context context, final String childId, final String childIp) {
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                String targetIp = childIp;
+                if (targetIp == null || targetIp.isEmpty()) {
+                    VeliStorage.ChildItem item = VeliStorage.findChildById(context, childId);
+                    if (item != null) targetIp = item.ipAddress;
+                }
+                String udpCmd = "CZ_GRANT_BONUS_BREAK|" + childId;
+                try {
+                    DatagramSocket sock = new DatagramSocket();
+                    sock.setBroadcast(true);
+                    byte[] data = udpCmd.getBytes("UTF-8");
+                    if (targetIp != null && !targetIp.isEmpty()) {
+                        sock.send(new DatagramPacket(data, data.length, InetAddress.getByName(targetIp), 45677));
+                    }
+                    sock.send(new DatagramPacket(data, data.length, InetAddress.getByName("255.255.255.255"), 45677));
+                    sock.close();
+                } catch (Exception ignored) {
+                }
+
+                boolean httpOk = false;
+                if (targetIp != null && !targetIp.isEmpty()) {
+                    try {
+                        URL url = new URL("http://" + targetIp + ":45678/grant_bonus_break");
+                        HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+                        conn.setRequestMethod("GET");
+                        conn.setConnectTimeout(2500);
+                        conn.setReadTimeout(2500);
+                        httpOk = (conn.getResponseCode() == 200);
+                        conn.disconnect();
+                    } catch (Exception ignored) {
+                    }
+                }
+                final boolean delivered = httpOk;
+                new Handler(Looper.getMainLooper()).post(new Runnable() {
+                    @Override
+                    public void run() {
+                        android.widget.Toast.makeText(
+                                context,
+                                delivered
+                                        ? "☕ Öğrenciye 10 dakikalık mola süresi eklendi!"
+                                        : "📡 10 dakikalık mola komutu ağ üzerinden gönderildi (öğrenci cihazı açık olduğunda uygulanır).",
+                                android.widget.Toast.LENGTH_LONG
+                        ).show();
+                    }
+                });
+            }
+        }).start();
+    }
+
     public static void sendBreakPhoneDecisionToChild(final Context context, final String childId, final String childIp, final boolean approve) {
         VeliStorage.clearPendingBreakPhoneRequest(context);
         try {
